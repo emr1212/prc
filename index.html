@@ -139,6 +139,30 @@ body.fs-large .hdr-title{font-size:1.9rem}
 body.fs-large .hero-amt{font-size:3.6rem}
 @keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}
 .sk{background:linear-gradient(90deg,var(--card2) 25%,#1e2840 50%,var(--card2) 75%);background-size:200%;animation:sk 1.4s infinite;border-radius:6px;color:transparent!important;user-select:none}
+/* MENU + TYRE TRACKER */
+.menu-item{display:flex;align-items:center;gap:12px;padding:.9rem 1rem;background:var(--card);border:1px solid var(--border);border-radius:var(--r);cursor:pointer;margin-bottom:.5rem;user-select:none}
+.menu-item:active{opacity:.7}
+.menu-icon{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;background:rgba(59,158,255,.1);flex-shrink:0}
+.menu-body{flex:1;min-width:0}
+.menu-name{font-size:.9rem;font-weight:600}
+.menu-sub{font-size:.68rem;color:var(--muted);margin-top:2px}
+.menu-arrow{color:var(--muted);font-size:1.3rem;line-height:1}
+.ty-back{display:inline-flex;align-items:center;gap:4px;font-size:.62rem;font-weight:700;color:var(--blue);cursor:pointer;margin-bottom:.6rem;letter-spacing:.12em;user-select:none}
+.ty-msg{font-size:.68rem;color:var(--muted);margin:0 0 .7rem}
+.ty-msg.err{color:var(--red)}
+.ty-lbl{display:block;font-size:.59rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:.8rem 0 .3rem;font-weight:600}
+.ty-lbl:first-child{margin-top:0}
+.ty-in{width:100%;font-family:'DM Sans',sans-serif;font-size:16px;padding:.7rem .75rem;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);color-scheme:dark}
+body.light .ty-in{color-scheme:light}
+.ty-save{width:100%;margin-top:1rem;font-family:'DM Sans',sans-serif;font-size:.85rem;font-weight:700;padding:.8rem;border:0;border-radius:10px;background:var(--blue);color:#fff;cursor:pointer}
+.ty-save:disabled{opacity:.5}
+.ty-hc{border-top:3px solid var(--k)}
+.ty-hc h3{font-size:.85rem;color:var(--k);margin-bottom:.4rem;font-weight:700}
+.ty-tbl th:nth-child(n+2),.ty-tbl td:nth-child(n+2){text-align:right}
+.ty-tbl td:last-child,.ty-tbl th:last-child{width:64px}
+.ty-diff{color:var(--muted)}
+.ty-del{font-family:'DM Sans',sans-serif;font-size:.62rem;font-weight:700;padding:.3rem .55rem;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer}
+.ty-del.warn{color:var(--red);border-color:var(--red)}
 </style>
 </head>
 <body>
@@ -381,6 +405,52 @@ body.fs-large .hero-amt{font-size:3.6rem}
   </div>
 </div>
 
+<!-- MENU -->
+<div class="page" id="page-menu">
+  <div class="hdr"><div class="hdr-eyebrow">More</div><div class="hdr-title">App <span>Menu</span></div></div>
+  <div class="sec">
+    <div class="sec-lbl">Tools</div>
+    <div class="menu-item fade" onclick="openTyre()">
+      <div class="menu-icon">&#128734;</div>
+      <div class="menu-body"><div class="menu-name">Tyre Tracker</div><div class="menu-sub">wheel changes &amp; mileage log</div></div>
+      <div class="menu-arrow">&#8250;</div>
+    </div>
+  </div>
+</div>
+
+<!-- TYRE TRACKER -->
+<div class="page" id="page-tyre">
+  <div class="hdr">
+    <div class="ty-back" onclick="goPage('menu')">&#8249; MENU</div>
+    <div class="hdr-eyebrow">Vehicle</div><div class="hdr-title">Tyre <span>Tracker</span></div>
+  </div>
+  <div class="sec">
+    <div id="ty-status" class="ty-msg">Loading...</div>
+    <div class="card fade" style="padding:.5rem"><div id="ty-car"></div></div>
+    <div class="sec-lbl" style="margin-top:1.2rem">Add new change</div>
+    <div class="card fade s1">
+      <label class="ty-lbl" for="ty-pos">Which tyre?</label>
+      <select class="ty-in" id="ty-pos">
+        <option value="FL">Front Left</option>
+        <option value="FR">Front Right</option>
+        <option value="RL">Rear Left</option>
+        <option value="RR">Rear Right</option>
+        <option value="F">Front (left + right)</option>
+        <option value="R">Rear (left + right)</option>
+        <option value="ALL">All four</option>
+      </select>
+      <label class="ty-lbl" for="ty-date">Date</label>
+      <input class="ty-in" id="ty-date" type="date">
+      <label class="ty-lbl" for="ty-miles">Mileage</label>
+      <input class="ty-in" id="ty-miles" type="number" inputmode="numeric" placeholder="e.g. 127207">
+      <div id="ty-formmsg" class="ty-msg err" style="margin:.6rem 0 0"></div>
+      <button class="ty-save" id="ty-add" type="button" onclick="tyAdd()">Save</button>
+    </div>
+    <div class="sec-lbl" style="margin-top:1.2rem">History</div>
+    <div id="ty-hist"></div>
+  </div>
+</div>
+
 <!-- NAV -->
 <nav class="bnav">
   <div class="nav-it on" id="nav-today" onclick="goPage('today')"><div class="nav-icon">&#127968;</div><div class="nav-lbl">Today</div></div>
@@ -388,6 +458,7 @@ body.fs-large .hero-amt{font-size:3.6rem}
   <div class="nav-it" id="nav-tax" onclick="goPage('tax')"><div class="nav-icon">&#128188;</div><div class="nav-lbl">Tax</div></div>
   <div class="nav-it" id="nav-exp" onclick="goPage('exp')"><div class="nav-icon">&#129534;</div><div class="nav-lbl">Expenses</div></div>
   <div class="nav-it" id="nav-set" onclick="goPage('set')"><div class="nav-icon">&#9881;</div><div class="nav-lbl">Settings</div></div>
+  <div class="nav-it" id="nav-menu" onclick="goPage('menu')"><div class="nav-icon">&#9776;</div><div class="nav-lbl">Menu</div></div>
 </nav>
 
 <script>
@@ -1238,6 +1309,211 @@ function renderWeekly() {
   });
   document.getElementById('trend-wrap').innerHTML = trend;
 }
+
+// ── MENU + TYRE TRACKER ───────────────────────────────────
+var TY_URL = 'https://firestore.googleapis.com/v1/projects/emr-dashboard-6f69d/databases/(default)/documents/tyres';
+var TY_POS = {
+  FL: { n: 'Front Left',  c: 'var(--blue)' },
+  FR: { n: 'Front Right', c: 'var(--green)' },
+  RL: { n: 'Rear Left',   c: 'var(--yellow)' },
+  RR: { n: 'Rear Right',  c: '#ff8c00' }
+};
+var TY_ORDER = ['FL','FR','RL','RR'];
+var TY_MON   = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var TY_MAXD  = 180;
+var tyRecs = [];
+var tyArmed = null, tyArmTimer = null;
+
+function openTyre() {
+  document.querySelectorAll('.page').forEach(function(p){ p.classList.remove('on'); });
+  document.querySelectorAll('.nav-it').forEach(function(b){ b.classList.remove('on'); });
+  document.getElementById('page-tyre').classList.add('on');
+  document.getElementById('nav-menu').classList.add('on');
+  window.scrollTo(0, 0);
+  var d = document.getElementById('ty-date');
+  if (d && !d.value) d.value = tyToday();
+  tyLoad();
+}
+
+function tyN(n) { return Number(n).toLocaleString('en-US'); }
+function tyD(s) {
+  var p = String(s).split('-');
+  if (p.length !== 3) return '';
+  return Number(p[2]) + ' ' + TY_MON[Number(p[1]) - 1] + ' ' + Number(p[0]);
+}
+function tyToday() {
+  var d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function tyEl(tag, txt, cls) {
+  var e = document.createElement(tag);
+  if (txt != null) e.textContent = txt;
+  if (cls) e.className = cls;
+  return e;
+}
+function tySort(a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.miles - b.miles; }
+function tyDaysAgo(s) {
+  var p = s.split('-');
+  var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  var n = new Date(); n = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  return Math.max(0, Math.round((n - d) / 86400000));
+}
+function tyAgeColor(days) { var t = Math.min(days / TY_MAXD, 1); return 'hsl(' + Math.round(120 * (1 - t)) + ',70%,45%)'; }
+function tyAgo(d) { return d === 0 ? 'today' : d === 1 ? '1 day ago' : d + ' days ago'; }
+function tyLast(p) {
+  var l = tyRecs.filter(function(r){ return r.pos === p; }).sort(tySort);
+  return l.length ? l[l.length - 1] : null;
+}
+function tyMsg(txt, isErr) {
+  var e = document.getElementById('ty-status');
+  if (!e) return;
+  e.textContent = txt;
+  e.className = 'ty-msg' + (isErr ? ' err' : '');
+}
+function tyErr(e) { tyMsg('Error: ' + (e && e.message ? e.message : 'could not be saved'), true); }
+function tyJson(r) {
+  return r.json().then(function(j) {
+    if (!r.ok) throw new Error(j && j.error && j.error.message ? j.error.message : 'request failed');
+    return j;
+  });
+}
+function tyParse(doc) {
+  var f = doc.fields || {};
+  var m = f.miles ? (f.miles.doubleValue !== undefined ? f.miles.doubleValue : f.miles.integerValue) : 0;
+  return { id: doc.name.split('/').pop(), pos: f.pos ? f.pos.stringValue : '', date: f.date ? f.date.stringValue : '', miles: Number(m) || 0 };
+}
+
+function tyLoad() {
+  tyMsg('Loading...');
+  var all = [];
+  function page(token) {
+    var u = TY_URL + '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : '');
+    return fetch(u).then(tyJson).then(function(j) {
+      (j.documents || []).forEach(function(d){ all.push(tyParse(d)); });
+      if (j.nextPageToken) return page(j.nextPageToken);
+    });
+  }
+  page(null).then(function() {
+    tyRecs = all.filter(function(r){ return TY_POS[r.pos] && /^\d{4}-\d{2}-\d{2}$/.test(r.date); });
+    tyMsg('Records are saved automatically.');
+    tyRender();
+  }).catch(tyErr);
+}
+
+function tyRenderCar() {
+  var NS = 'http://www.w3.org/2000/svg';
+  var box = document.getElementById('ty-car');
+  if (!box) return;
+  box.textContent = '';
+  var s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', '0 0 380 300');
+  s.setAttribute('width', '100%');
+  s.style.display = 'block';
+  function add(tag, attrs, txt, style) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (style) e.setAttribute('style', style);
+    if (txt != null) e.textContent = txt;
+    s.appendChild(e);
+    return e;
+  }
+  add('rect', { x: 130, y: 34, width: 120, height: 232, rx: 44 }, null, 'fill:var(--card2);stroke:var(--border);stroke-width:2');
+  add('rect', { x: 146, y: 90, width: 88, height: 54, rx: 12 }, null, 'fill:none;stroke:var(--border);stroke-width:2');
+  add('rect', { x: 146, y: 160, width: 88, height: 44, rx: 12 }, null, 'fill:none;stroke:var(--border);stroke-width:2');
+  add('text', { x: 190, y: 22, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700 }, 'FRONT', 'fill:var(--muted);letter-spacing:2px');
+  add('text', { x: 190, y: 292, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700 }, 'REAR', 'fill:var(--muted);letter-spacing:2px');
+  var cfg = {
+    FL: { rx: 106, y: 56,  tx: 98,  an: 'end' },
+    FR: { rx: 248, y: 56,  tx: 282, an: 'start' },
+    RL: { rx: 106, y: 186, tx: 98,  an: 'end' },
+    RR: { rx: 248, y: 186, tx: 282, an: 'start' }
+  };
+  TY_ORDER.forEach(function(p) {
+    var c = cfg[p], l = tyLast(p), dd = l ? tyDaysAgo(l.date) : null;
+    add('rect', { x: c.rx, y: c.y, width: 26, height: 58, rx: 7 }, null, 'fill:' + (l ? tyAgeColor(dd) : 'var(--border)'));
+    add('text', { x: c.tx, y: c.y + 20, 'text-anchor': c.an, 'font-size': 12, 'font-weight': 700 }, TY_POS[p].n, 'fill:var(--text)');
+    add('text', { x: c.tx, y: c.y + 37, 'text-anchor': c.an, 'font-size': 15, 'font-weight': 700 }, l ? tyN(l.miles) : '-', 'fill:var(--text)');
+    add('text', { x: c.tx, y: c.y + 52, 'text-anchor': c.an, 'font-size': 11 }, l ? tyD(l.date) : 'no record', 'fill:var(--muted)');
+    if (l) add('text', { x: c.tx, y: c.y + 66, 'text-anchor': c.an, 'font-size': 11, 'font-weight': 700 }, tyAgo(dd), 'fill:' + tyAgeColor(dd));
+  });
+  box.appendChild(s);
+  var lg = tyEl('div'); lg.style.cssText = 'padding:4px 10px 6px';
+  var bar = tyEl('div'); bar.style.cssText = 'height:10px;border-radius:5px;background:linear-gradient(to right,hsl(120,70%,45%),hsl(60,70%,45%),hsl(0,70%,45%))';
+  var lb = tyEl('div'); lb.style.cssText = 'display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px';
+  lb.appendChild(tyEl('span', 'new')); lb.appendChild(tyEl('span', '3 months')); lb.appendChild(tyEl('span', '6 months+'));
+  lg.appendChild(bar); lg.appendChild(lb); box.appendChild(lg);
+}
+
+function tyRenderHist() {
+  var h = document.getElementById('ty-hist');
+  if (!h) return;
+  h.textContent = '';
+  TY_ORDER.forEach(function(p) {
+    var list = tyRecs.filter(function(r){ return r.pos === p; }).sort(tySort);
+    var card = tyEl('div', null, 'card ty-hc');
+    card.style.setProperty('--k', TY_POS[p].c);
+    card.appendChild(tyEl('h3', TY_POS[p].n));
+    if (!list.length) { card.appendChild(tyEl('div', 'No records', 'ty-msg')); h.appendChild(card); return; }
+    var t = tyEl('table', null, 'wtbl ty-tbl'), hr = tyEl('tr');
+    ['Date', 'Mileage', 'Diff', ''].forEach(function(x){ hr.appendChild(tyEl('th', x)); });
+    t.appendChild(hr);
+    list.forEach(function(r, i) {
+      var tr = tyEl('tr');
+      tr.appendChild(tyEl('td', tyD(r.date)));
+      tr.appendChild(tyEl('td', tyN(r.miles)));
+      tr.appendChild(tyEl('td', i ? '+' + tyN(r.miles - list[i - 1].miles) : '-', 'ty-diff'));
+      var td = tyEl('td'), b = tyEl('button', 'Delete', 'ty-del');
+      b.type = 'button';
+      if (tyArmed === r.id) { b.textContent = 'Sure?'; b.className = 'ty-del warn'; }
+      b.onclick = function() {
+        if (tyArmed === r.id) {
+          clearTimeout(tyArmTimer); tyArmed = null;
+          fetch(TY_URL + '/' + r.id, { method: 'DELETE' }).then(tyJson).then(tyLoad).catch(tyErr);
+        } else {
+          tyArmed = r.id; tyRenderHist();
+          clearTimeout(tyArmTimer);
+          tyArmTimer = setTimeout(function(){ tyArmed = null; tyRenderHist(); }, 3000);
+        }
+      };
+      td.appendChild(b); tr.appendChild(td); t.appendChild(tr);
+    });
+    card.appendChild(t); h.appendChild(card);
+  });
+}
+
+function tyRender() { tyRenderCar(); tyRenderHist(); }
+
+function tyAdd() {
+  var p = document.getElementById('ty-pos').value;
+  var d = document.getElementById('ty-date').value;
+  var m = Number(document.getElementById('ty-miles').value);
+  var fm = document.getElementById('ty-formmsg');
+  fm.textContent = '';
+  if (!d) { fm.textContent = 'Select a date.'; return; }
+  if (!m || m < 0) { fm.textContent = 'Enter the mileage.'; return; }
+  var targets = p === 'F' ? ['FL','FR'] : p === 'R' ? ['RL','RR'] : p === 'ALL' ? TY_ORDER : [p];
+  var btn = document.getElementById('ty-add');
+  btn.disabled = true;
+  var chain = Promise.resolve();
+  targets.forEach(function(t) {
+    chain = chain.then(function() {
+      return fetch(TY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: { pos: { stringValue: t }, date: { stringValue: d }, miles: { doubleValue: m } } })
+      }).then(tyJson);
+    });
+  });
+  chain.then(function() {
+    document.getElementById('ty-miles').value = '';
+    btn.disabled = false;
+    tyLoad();
+  }).catch(function(e) { btn.disabled = false; tyErr(e); });
+}
+
+document.getElementById('ty-miles').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') e.target.blur();
+});
 
 function doRefresh() {
   var icon = document.getElementById('live-icon');
