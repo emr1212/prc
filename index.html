@@ -265,6 +265,14 @@ body.light .ty-in{color-scheme:light}
     <div class="card fade" id="monthly-totals-wrap" style="padding:.8rem .7rem">
       <div id="monthly-totals-body" style="overflow-x:auto"></div>
     </div>
+    <div class="sec-lbl" style="margin-top:1.2rem">Monthly vs Last Year</div>
+    <div class="card fade" style="padding:0;overflow:hidden">
+      <div style="overflow-x:auto">
+        <table class="wtbl"><thead><tr><th>Month</th><th style="text-align:right">Total</th><th style="text-align:right">Last yr</th><th style="text-align:right">Change</th></tr></thead>
+        <tbody id="monthly-compare-body"><tr><td colspan="4" style="color:var(--muted);font-size:.82rem">Loading...</td></tr></tbody></table>
+      </div>
+      <div style="font-size:.6rem;color:var(--muted);padding:.5rem .8rem .7rem">current month is compared with the same days of last year</div>
+    </div>
     <div class="sec-lbl" style="margin-top:1.2rem">Airport Pickups ✈️</div>
     <div class="grid2 fade" id="airport-wrap">
       <div class="kpi"><div class="kpi-l">This Week</div><div class="kpi-v cb" id="airport-week">--</div><div class="kpi-s">pickups · <span class="money" id="airport-week-cost">--</span></div></div>
@@ -685,7 +693,8 @@ function fetchLive() {
         monthlyData: arr('monthlyData'), taxData: obj('taxData'),
         recentExpenses: arr('recentExpenses'), updatedAt: str('updatedAt'),
         airportData: obj('airportData'),
-        monthlyTotals: arr('monthlyTotals')
+        monthlyTotals: arr('monthlyTotals'),
+        monthlyCompare: arr('monthlyCompare')
       };
 
       var updTime = data.updatedAt ? new Date(data.updatedAt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : '';
@@ -698,6 +707,7 @@ function fetchLive() {
       if (data.monthlyData && data.monthlyData.length) { _lastMonthlyData = data.monthlyData; renderMonthlyChart(data.monthlyData); }
       if (data.recentExpenses && data.recentExpenses.length) renderExpenses(data.recentExpenses);
       if (data.monthlyTotals && data.monthlyTotals.length) renderMonthlyTotals(data.monthlyTotals);
+      if (data.monthlyCompare && data.monthlyCompare.length) renderMonthlyCompare(data.monthlyCompare);
       if (data.airportData) {
         var AIRPORT_FEE = 8;
         setTxt('airport-week',  String(data.airportData.week));
@@ -1023,6 +1033,32 @@ function renderFlights(flights, updatedAt) {
     var upd = document.getElementById('flights-upd');
     try { if (upd) upd.textContent = 'Updated ' + new Date(updatedAt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}); } catch(e) {}
   }
+}
+
+function renderMonthlyCompare(rows) {
+  var el = document.getElementById('monthly-compare-body');
+  if (!el) return;
+  var html = '';
+  rows.forEach(function(r) {
+    var diffHtml = '--';
+    if (r.diff !== null && r.diff !== undefined) {
+      var up  = r.diff >= 0;
+      var col = up ? 'var(--green)' : 'var(--red)';
+      var sg  = up ? '+' : '-';
+      diffHtml = '<span style="color:' + col + ';font-weight:700">' + sg + '&#163;' + Math.abs(Math.round(r.diff)).toLocaleString() + '</span>';
+      if (r.pct !== null && r.pct !== undefined) {
+        diffHtml += '<span style="display:block;font-size:.62rem;color:' + col + ';font-weight:600">' + sg + Math.abs(r.pct) + '%</span>';
+      }
+    }
+    var prevHtml = (r.prev !== null && r.prev !== undefined) ? '&#163;' + Math.round(r.prev).toLocaleString() : '--';
+    html += '<tr>';
+    html += '<td><span class="wk-lbl">' + r.label + '</span>' + (r.toDate ? '<br><span style="font-size:.58rem;color:var(--blue);font-weight:700">so far</span>' : '') + '</td>';
+    html += '<td style="text-align:right">' + money('<span style="font-weight:700">&#163;' + Math.round(r.total).toLocaleString() + '</span>') + '</td>';
+    html += '<td class="cm" style="text-align:right">' + money(prevHtml) + '</td>';
+    html += '<td style="text-align:right">' + money(diffHtml) + '</td>';
+    html += '</tr>';
+  });
+  el.innerHTML = html;
 }
 
 function renderMonthlyTotals(months) {
