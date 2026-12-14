@@ -196,7 +196,7 @@ body.light .ty-in{color-scheme:light}
         </div>
       </div>
       <div class="prog-wrap">
-        <div class="prog-lbl"><span>Daily Target</span><b id="prog-lbl-val">--</b></div>
+        <div class="prog-lbl"><span id="daily-target-lbl">Daily Target</span><b id="prog-lbl-val">--</b></div>
         <div class="prog-track"><div class="prog-fill" id="prog-fill" style="width:0%"></div></div>
       </div>
     </div>
@@ -246,15 +246,16 @@ body.light .ty-in{color-scheme:light}
     <div class="sec-lbl">This Week</div>
     <div class="grid2 fade">
       <div class="kpi"><div class="kpi-l">Weekly Total</div><div class="kpi-v cg money" id="k-wkly">--</div><div class="kpi-s">this week</div></div>
-      <div class="kpi"><div class="kpi-l">To Target</div><div class="kpi-v cy money" id="k-rem">--</div><div class="kpi-s">&#163;1,000 target</div></div>
+      <div class="kpi"><div class="kpi-l">To Target</div><div class="kpi-v cy money" id="k-rem">--</div><div class="kpi-s" id="k-rem-s">&#163;1,000 target</div></div>
     </div>
     <div class="card fade s1" style="margin-top:.5rem">
       <div class="kpi-l">Weekly Progress</div>
       <div style="display:flex;justify-content:space-between;font-size:.75rem;margin:.4rem 0 .32rem">
-        <b class="cg money" id="wk-prog-v">--</b><span class="cm">target &#163;1,000</span>
+        <b class="cg money" id="wk-prog-v">--</b><span class="cm" id="wk-target-lbl">target &#163;1,000</span>
       </div>
       <div class="prog-track" style="height:8px"><div class="prog-fill" id="wk-prog-fill" style="width:0%"></div></div>
       <div style="font-size:.64rem;color:var(--muted);margin-top:.3rem;text-align:right" id="wk-prog-pct"></div>
+      <div style="font-size:.62rem;color:var(--muted);margin-top:.35rem;text-align:right" id="year-prog-lbl"></div>
     </div>
     <div class="sec-lbl">This Week</div>
     <div class="card fade s1" id="weekly-chart-wrap" style="padding:.8rem .7rem">
@@ -694,12 +695,22 @@ function fetchLive() {
         recentExpenses: arr('recentExpenses'), updatedAt: str('updatedAt'),
         airportData: obj('airportData'),
         monthlyTotals: arr('monthlyTotals'),
-        monthlyCompare: arr('monthlyCompare')
+        monthlyCompare: arr('monthlyCompare'),
+        targets: obj('targets')
       };
 
       var updTime = data.updatedAt ? new Date(data.updatedAt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : '';
       setEl('conn-stat', '<span style="color:var(--green)">Live — ' + updTime + '</span>');
       stopTimer();
+
+      if (data.targets && data.targets.annual > 0) {
+        DAILY_TARGET  = data.targets.dailyTarget;
+        WEEKLY_TARGET = data.targets.weeklyTarget;
+        setTxt('daily-target-lbl', 'Daily Target \u00b7 \u00a3' + Math.round(DAILY_TARGET));
+        setTxt('k-rem-s', '\u00a3' + Math.round(WEEKLY_TARGET).toLocaleString() + ' target');
+        setTxt('wk-target-lbl', 'target \u00a3' + Math.round(WEEKLY_TARGET).toLocaleString());
+        setEl('year-prog-lbl', 'tax year ' + data.targets.taxYear + ' \u00b7 ' + money('\u00a3' + Math.round(data.targets.yearEarned).toLocaleString()) + ' of \u00a3' + Math.round(data.targets.annual).toLocaleString() + ' \u00b7 ' + data.targets.daysLeft + ' days left');
+      }
 
       renderTodayLive(data.jobs, data.perf, String(data.weeklyTotal), data.todayTotal, data.workingTime, data.hourlyRate, data.hourlyDiff, data.lastYearPerf, data.rightTitle, data.sinceLastJob, data.lastYearNote, data.lastYearSameDay, data.dailyTargetRemaining, data.lastYearNoteDate, data.sameYearNote);
       if (data.weeklyRows && data.weeklyRows.length) renderWeeklyLive(data.weeklyRows);
@@ -717,7 +728,7 @@ function fetchLive() {
         // Deduct from weekly target
         var wt = parseFloat(String(data.weeklyTotal || '0').replace(/[^0-9.]/g,'')) || 0;
         var wtAdjusted = wt - (data.airportData.week * AIRPORT_FEE);
-        var rem = Math.max(0, 1000 - wtAdjusted);
+        var rem = Math.max(0, WEEKLY_TARGET - wtAdjusted);
         setEl('k-rem', money('£' + Math.round(rem).toLocaleString()));
       }
       if (data.taxData) renderTax(data.taxData);
