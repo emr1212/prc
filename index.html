@@ -163,6 +163,17 @@ body.light .ty-in{color-scheme:light}
 .ty-diff{color:var(--muted)}
 .ty-del{font-family:'DM Sans',sans-serif;font-size:.62rem;font-weight:700;padding:.3rem .55rem;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer}
 .ty-del.warn{color:var(--red);border-color:var(--red)}
+/* STATEMENT CHECK */
+.rc-row{display:flex;align-items:center;gap:9px;padding:.65rem 0;border-bottom:1px solid rgba(28,35,56,.6)}
+.rc-row:last-child{border-bottom:none}
+.rc-body{flex:1;min-width:0}
+.rc-id{font-family:'DM Mono',monospace;font-size:.78rem;font-weight:500}
+.rc-meta{font-size:.65rem;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-amt{text-align:right;font-family:'DM Mono',monospace;font-size:.76rem;flex-shrink:0;line-height:1.5}
+.rc-tag{font-family:'DM Sans',sans-serif;font-size:.54rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:.1rem .35rem;border-radius:5px;background:var(--card2);color:var(--muted);margin-left:5px}
+.rc-line{font-size:.72rem;line-height:1.7;color:var(--text)}
+.rc-line span{color:var(--muted)}
+.rc-more{text-align:center;padding:.6rem 0 .1rem;font-size:.72rem;font-weight:600;color:var(--blue);cursor:pointer}
 </style>
 </head>
 <body>
@@ -424,6 +435,25 @@ body.light .ty-in{color-scheme:light}
       <div class="menu-body"><div class="menu-name">Tyre Tracker</div><div class="menu-sub">wheel changes &amp; mileage log</div></div>
       <div class="menu-arrow">&#8250;</div>
     </div>
+    <div class="menu-item fade" onclick="openRecon()">
+      <div class="menu-icon">&#129534;</div>
+      <div class="menu-body"><div class="menu-name">Statement Check</div><div class="menu-sub">compare the driver statement PDF with your sheet</div></div>
+      <div class="menu-arrow">&#8250;</div>
+    </div>
+  </div>
+</div>
+
+<!-- STATEMENT CHECK -->
+<div class="page" id="page-recon">
+  <div class="hdr">
+    <div class="ty-back" onclick="goPage('menu')">&#8249; MENU</div>
+    <div class="hdr-eyebrow">Streamline statement</div><div class="hdr-title">Statement <span>Check</span></div>
+  </div>
+  <div class="sec">
+    <div id="rc-status" class="ty-msg">Choose the monthly driver statement (PDF). It is read on your phone only, nothing is uploaded.</div>
+    <label class="ty-save" for="rc-file" style="display:block;text-align:center;margin-top:0">Choose PDF</label>
+    <input type="file" id="rc-file" accept="application/pdf,.pdf" style="display:none" onchange="rcOnFile(this)">
+    <div id="rc-out" style="margin-top:1.1rem"></div>
   </div>
 </div>
 
@@ -1561,6 +1591,309 @@ function tyAdd() {
 document.getElementById('ty-miles').addEventListener('keydown', function(e) {
   if (e.key === 'Enter') e.target.blur();
 });
+
+// ── STATEMENT CHECK (driver statement PDF vs sheet) ───────
+var RC_URL    = 'https://firestore.googleapis.com/v1/projects/emr-dashboard-6f69d/databases/(default)/documents/dashboard/recon';
+var RC_PDFJS  = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+var RC_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+var rcSheet = null;
+
+// RC-BEGIN
+var RC_JOB   = /^\d{8}[A-Z]{1,3}$/;
+var RC_MONEY = /^-?\d{1,3}(?:,\d{3})*\.\d{2}$/;
+var RC_DATE  = /^\d{2}-[A-Za-z]{3}$/;
+var RC_TIME  = /^\d{2}:\d{2}$/;
+var RC_DMY   = /^\d{2}\/\d{2}\/\d{4}$/;
+var RC_MON   = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
+
+function rcNum(t) { return parseFloat(String(t).replace(/,/g, '')); }
+function rcR2(v) { return Math.round(v * 100) / 100; }
+function rcTs(ts) { return new Date(String(ts).replace(' ', 'T')); }
+function rcLev(a, b) {
+  var m = a.length, n = b.length, i, j, d = [];
+  for (i = 0; i <= m; i++) { d[i] = [i]; }
+  for (j = 1; j <= n; j++) { d[0][j] = j; }
+  for (i = 1; i <= m; i++) {
+    for (j = 1; j <= n; j++) {
+      d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a.charAt(i-1) === b.charAt(j-1) ? 0 : 1));
+    }
+  }
+  return d[m][n];
+}
+
+// pages = array of PDF.js text-item arrays (one per page)
+function rcParse(pages) {
+  var rows = [], printed = null, invoice = null;
+  pages.forEach(function(items, pi) {
+    var its = [];
+    items.forEach(function(it) {
+      if (it.str && it.str.trim()) its.push({ x: it.transform[4], y: it.transform[5], s: it.str });
+    });
+    its.sort(function(a, b) { return (b.y - a.y) || (a.x - b.x); });
+    var lines = [];
+    its.forEach(function(it) {
+      var ln = lines.length ? lines[lines.length - 1] : null;
+      if (ln && Math.abs(ln.y - it.y) < 3) ln.w.push(it); else lines.push({ y: it.y, w: [it] });
+    });
+    lines.forEach(function(ln) {
+      ln.w.sort(function(a, b) { return a.x - b.x; });
+      var toks = ln.w.map(function(w) { return w.s; }).join(' ').split(/\s+/).filter(function(t) { return t; });
+      if (pi === 0) {
+        toks.forEach(function(t) {
+          if (RC_DMY.test(t)) {
+            var p = t.split('/'), d = new Date(Number(p[2]), Number(p[1]) - 1, Number(p[0]));
+            if (!invoice || d < invoice) invoice = d;
+          }
+        });
+      }
+      var dateTok = null, timeTok = null, jobTok = null, nums = [];
+      toks.forEach(function(t) {
+        if (!dateTok && RC_DATE.test(t)) dateTok = t;
+        else if (!timeTok && RC_TIME.test(t)) timeTok = t;
+        else if (!jobTok && RC_JOB.test(t)) jobTok = t;
+        if (RC_MONEY.test(t)) nums.push(rcNum(t));
+      });
+      if (dateTok && timeTok && jobTok) {
+        rows.push({
+          id: jobTok, dateTok: dateTok, time: timeTok,
+          fare: nums.length >= 2 ? nums[nums.length - 2] : null,
+          due:  nums.length >= 2 ? nums[nums.length - 1] : null,
+          text: toks.join(' ')
+        });
+      } else if (toks.length === 2 && RC_MONEY.test(toks[0]) && RC_MONEY.test(toks[1])) {
+        printed = { fare: rcNum(toks[0]), due: rcNum(toks[1]) };
+      }
+    });
+  });
+  var iy = invoice ? invoice.getFullYear() : new Date().getFullYear();
+  var im = invoice ? invoice.getMonth() : 11;
+  rows.forEach(function(r) {
+    var m = RC_MON[r.dateTok.slice(3).toLowerCase()];
+    var y = (m > im) ? iy - 1 : iy;
+    var hm = r.time.split(':');
+    r.date = new Date(y, m, Number(r.dateTok.slice(0, 2)), Number(hm[0]), Number(hm[1]));
+  });
+  var bad = rows.filter(function(r) { return r.due === null; }).length;
+  var okRows = rows.filter(function(r) { return r.due !== null; });
+  var sumFare = 0, sumDue = 0;
+  okRows.forEach(function(r) { sumFare += r.fare; sumDue += r.due; });
+  return { rows: okRows, bad: bad, invoice: invoice, printed: printed, sumFare: rcR2(sumFare), sumDue: rcR2(sumDue) };
+}
+
+// sheetJobs = [{ts:'yyyy-MM-dd HH:mm', amt, type, id, info}]
+function rcCompare(parsed, sheetJobs) {
+  var res = { jobs: [], airport: [], cash: [], ok: [], diff: [], missing: [], extra: [], typos: [], noId: [], dups: [],
+              pdfTotal: 0, sheetTotal: 0, sheetCount: 0, min: null, max: null };
+  parsed.rows.forEach(function(r) {
+    if (r.due < 0 || /AIRPORTBUTLER/i.test(r.text)) res.airport.push(r);
+    else if (r.due === 0) res.cash.push(r);
+    else res.jobs.push(r);
+    if (!res.min || r.date < res.min) res.min = r.date;
+    if (!res.max || r.date > res.max) res.max = r.date;
+  });
+  if (!res.min) return res;
+  var sStart = new Date(res.min.getFullYear(), res.min.getMonth(), res.min.getDate());
+  var sEnd   = new Date(res.max.getFullYear(), res.max.getMonth(), res.max.getDate() + 1);
+  var wStart = new Date(sStart.getTime() - 86400000), wEnd = new Date(sEnd.getTime() + 86400000);
+  var byId = {};
+  (sheetJobs || []).forEach(function(j) {
+    if (j.type !== 'Account' && j.type !== 'Prepaid (card)') return;
+    var d = rcTs(j.ts);
+    if (isNaN(d.getTime()) || d < wStart || d >= wEnd) return;
+    var e = { id: j.id || '', amt: Number(j.amt) || 0, type: j.type, ts: j.ts, date: d, info: j.info || '', edge: (d < sStart || d >= sEnd) };
+    if (!e.edge) { res.sheetTotal += e.amt; res.sheetCount++; }
+    if (e.id) { (byId[e.id] = byId[e.id] || []).push(e); }
+    else if (!e.edge) res.noId.push(e);
+  });
+  var pdfIds = {};
+  res.jobs.forEach(function(r) { pdfIds[r.id] = true; res.pdfTotal += r.due; });
+  res.jobs.forEach(function(r) {
+    var es = byId[r.id];
+    if (!es) { res.missing.push(r); return; }
+    if (Math.abs(es[0].amt - r.due) > 0.005) res.diff.push({ pdf: r, sheet: es[0] });
+    else res.ok.push({ pdf: r, sheet: es[0] });
+  });
+  Object.keys(byId).forEach(function(id) {
+    var es = byId[id];
+    if (es.length > 1) res.dups.push(es);
+    if (!pdfIds[id]) es.forEach(function(e) { res.extra.push(e); });
+  });
+  // likely typos: same amount and a very similar job id
+  var used = {};
+  res.missing = res.missing.filter(function(r) {
+    for (var i = 0; i < res.extra.length; i++) {
+      var e = res.extra[i];
+      if (used[i]) continue;
+      if (Math.abs(e.amt - r.due) > 0.005) continue;
+      if (r.id.slice(0, 8) === e.id.slice(0, 8) || rcLev(r.id, e.id) <= 2) { used[i] = true; res.typos.push({ pdf: r, sheet: e }); return false; }
+    }
+    return true;
+  });
+  res.extra = res.extra.filter(function(e, i) { return !used[i]; });
+  res.pdfTotal = rcR2(res.pdfTotal); res.sheetTotal = rcR2(res.sheetTotal);
+  return res;
+}
+// RC-END
+
+function openRecon() {
+  document.querySelectorAll('.page').forEach(function(p){ p.classList.remove('on'); });
+  document.querySelectorAll('.nav-it').forEach(function(b){ b.classList.remove('on'); });
+  document.getElementById('page-recon').classList.add('on');
+  document.getElementById('nav-menu').classList.add('on');
+  window.scrollTo(0, 0);
+  rcLoadSheet();
+}
+function rcMsg(txt, isErr) {
+  var e = document.getElementById('rc-status');
+  if (!e) return;
+  e.textContent = txt;
+  e.className = 'ty-msg' + (isErr ? ' err' : '');
+}
+function rcLoadSheet() {
+  rcMsg('Loading sheet data...');
+  return fetch(RC_URL).then(tyJson).then(function(doc) {
+    var f = doc.fields || {}, jobs = [];
+    try { jobs = JSON.parse(f.jobs ? f.jobs.stringValue : '[]') || []; } catch (e) {}
+    rcSheet = { jobs: jobs, updatedAt: f.updatedAt ? f.updatedAt.stringValue : '' };
+    var t = '';
+    try { t = new Date(rcSheet.updatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); } catch (e) {}
+    rcMsg('Sheet data ready: ' + jobs.length + ' Account / Prepaid jobs (last 4 months' + (t ? ', updated ' + t : '') + '). Choose the statement PDF.');
+  }).catch(function(e) {
+    rcSheet = null;
+    rcMsg('Could not load sheet data (' + (e && e.message ? e.message : 'error') + '). Has the new Apps Script run yet?', true);
+  });
+}
+function rcLoadPdfJs() {
+  return new Promise(function(resolve, reject) {
+    if (window.pdfjsLib) { resolve(); return; }
+    var s = document.createElement('script');
+    s.src = RC_PDFJS;
+    s.onload = function() { window.pdfjsLib.GlobalWorkerOptions.workerSrc = RC_WORKER; resolve(); };
+    s.onerror = function() { reject(new Error('could not load the PDF reader (internet connection?)')); };
+    document.head.appendChild(s);
+  });
+}
+function rcReadPdf(file) {
+  return rcLoadPdfJs().then(function() { return file.arrayBuffer(); })
+    .then(function(buf) { return window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise; })
+    .then(function(pdf) {
+      var pages = [], chain = Promise.resolve();
+      for (var i = 1; i <= pdf.numPages; i++) {
+        (function(n) {
+          chain = chain.then(function() { return pdf.getPage(n); })
+            .then(function(pg) { return pg.getTextContent(); })
+            .then(function(tc) { pages.push(tc.items); });
+        })(i);
+      }
+      return chain.then(function() { return pages; });
+    });
+}
+function rcOnFile(input) {
+  var file = input.files && input.files[0];
+  if (!file) return;
+  var out = document.getElementById('rc-out');
+  out.innerHTML = '';
+  rcMsg('Reading ' + file.name + '...');
+  var pre = rcSheet ? Promise.resolve() : rcLoadSheet();
+  pre.then(function() {
+    if (!rcSheet) throw new Error('sheet data is not available');
+    return rcReadPdf(file);
+  }).then(function(pages) {
+    var parsed = rcParse(pages);
+    if (!parsed.rows.length) throw new Error('no job rows found in this PDF');
+    var res = rcCompare(parsed, rcSheet.jobs);
+    rcRender(parsed, res);
+    rcMsg('Done: ' + parsed.rows.length + ' statement rows checked against your sheet.');
+    input.value = '';
+  }).catch(function(e) {
+    rcMsg('Could not check: ' + (e && e.message ? e.message : 'error'), true);
+    input.value = '';
+  });
+}
+
+function rcGbp(v) { return (v < 0 ? '-' : '') + '\u00a3' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function rcEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function rcDT(d) { return d.getDate() + ' ' + TY_MON[d.getMonth()] + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function rcRow(id, tag, meta, amtHtml) {
+  return '<div class="rc-row"><div class="rc-body"><div class="rc-id">' + rcEsc(id) + (tag ? '<span class="rc-tag">' + rcEsc(tag) + '</span>' : '') + '</div>' +
+         '<div class="rc-meta">' + rcEsc(meta) + '</div></div><div class="rc-amt">' + amtHtml + '</div></div>';
+}
+function rcSection(title, n, rowsHtml, emptyTxt, foldId) {
+  var h = '<div class="sec-lbl" style="margin-top:1.2rem">' + title + ' (' + n + ')</div><div class="card">';
+  if (!n) h += '<div class="ty-msg" style="margin:0">' + emptyTxt + '</div>';
+  else if (foldId) h += '<div class="rc-more" onclick="var e=document.getElementById(\'' + foldId + '\');e.style.display=e.style.display===\'none\'?\'\':\'none\'">show / hide list</div><div id="' + foldId + '" style="display:none">' + rowsHtml + '</div>';
+  else h += rowsHtml;
+  return h + '</div>';
+}
+function rcRender(parsed, res) {
+  var out = document.getElementById('rc-out');
+  var chk = '';
+  if (parsed.printed) {
+    var same = Math.abs(parsed.printed.due - parsed.sumDue) < 0.01 && Math.abs(parsed.printed.fare - parsed.sumFare) < 0.01;
+    chk = same ? ' \u2713 matches the printed total' : ' \u26a0 rows do not add up to the printed total (' + rcGbp(parsed.printed.due) + ')';
+  } else chk = ' (printed total not found)';
+  var airTot = 0; res.airport.forEach(function(r) { airTot += r.due; });
+  var gap = rcR2(res.pdfTotal - res.sheetTotal);
+  var h = '<div class="grid2 fade">' +
+    '<div class="kpi"><div class="kpi-l">Matched</div><div class="kpi-v cg">' + res.ok.length + '</div><div class="kpi-s">same id &amp; amount</div></div>' +
+    '<div class="kpi"><div class="kpi-l">Amount differs</div><div class="kpi-v cy">' + res.diff.length + '</div><div class="kpi-s">same id</div></div>' +
+    '<div class="kpi"><div class="kpi-l">Not in sheet</div><div class="kpi-v cr">' + res.missing.length + '</div><div class="kpi-s">in PDF only</div></div>' +
+    '<div class="kpi"><div class="kpi-l">Not in PDF</div><div class="kpi-v cb">' + res.extra.length + '</div><div class="kpi-s">in sheet only</div></div></div>';
+  h += '<div class="card fade" style="margin-top:.5rem"><div class="rc-line"><span>statement:</span> ' + parsed.rows.length + ' rows, total due ' + money(rcGbp(parsed.sumDue)) + chk + '</div>' +
+       '<div class="rc-line"><span>checked jobs (account + prepaid):</span> ' + res.jobs.length + ' \u00b7 ' + money(rcGbp(res.pdfTotal)) + '</div>' +
+       '<div class="rc-line"><span>airport deductions:</span> ' + res.airport.length + ' \u00b7 ' + money(rcGbp(rcR2(airTot))) + ' <span>\u00b7 cash fixed fares not checked: ' + res.cash.length + '</span></div>' +
+       '<div class="rc-line"><span>your sheet (same period):</span> ' + res.sheetCount + ' entries \u00b7 ' + money(rcGbp(res.sheetTotal)) + '</div>' +
+       '<div class="rc-line"><span>gap (PDF \u2212 sheet):</span> <b style="color:' + (Math.abs(gap) < 0.005 ? 'var(--green)' : 'var(--yellow)') + '">' + money(rcGbp(gap)) + '</b></div></div>';
+
+  var sortD = function(a, b) { return a.date - b.date; };
+  var rows = '';
+  res.diff.sort(function(a, b) { return a.pdf.date - b.pdf.date; }).forEach(function(x) {
+    var d = rcR2(x.pdf.due - x.sheet.amt);
+    rows += rcRow(x.pdf.id, d > 0 ? 'sheet short' : 'sheet over', rcDT(x.pdf.date) + ' \u00b7 ' + x.sheet.type,
+      'PDF ' + money(rcGbp(x.pdf.due)) + '<br>sheet ' + money(rcGbp(x.sheet.amt)) + ' <b style="color:var(--yellow)">(' + (d > 0 ? '+' : '') + rcGbp(d) + ')</b>');
+  });
+  h += rcSection('Amount differs', res.diff.length, rows, 'No amount differences \u2713');
+
+  rows = '';
+  res.missing.sort(sortD).forEach(function(r) {
+    rows += rcRow(r.id, '', rcDT(r.date) + ' \u00b7 ' + r.text.replace(/^\S+\s+\S+\s+\S+\s+/, '').replace(/\s*-?\d[\d,]*\.\d\d.*$/, '').slice(0, 60),
+      money(rcGbp(r.due)));
+  });
+  h += rcSection('In PDF, not in your sheet', res.missing.length, rows, 'Nothing missing \u2713');
+
+  rows = '';
+  res.extra.sort(sortD).forEach(function(e) {
+    rows += rcRow(e.id, e.edge ? 'period edge' : '', rcDT(e.date) + ' \u00b7 ' + e.type + (e.info ? ' \u00b7 ' + e.info : ''), money(rcGbp(e.amt)));
+  });
+  h += rcSection('In your sheet, not in PDF', res.extra.length, rows, 'Everything in your sheet is on the statement \u2713');
+
+  rows = '';
+  res.typos.forEach(function(x) {
+    rows += rcRow(x.pdf.id, 'check id', 'sheet has ' + x.sheet.id + ' \u00b7 ' + rcDT(x.sheet.date), money(rcGbp(x.pdf.due)));
+  });
+  h += rcSection('Possible id typos', res.typos.length, rows, 'None');
+
+  rows = '';
+  res.noId.sort(sortD).forEach(function(e) {
+    rows += rcRow(e.type, 'no job id', rcDT(e.date) + (e.info ? ' \u00b7 ' + e.info : ''), money(rcGbp(e.amt)));
+  });
+  h += rcSection('Sheet entries without a job id', res.noId.length, rows, 'None \u2713');
+
+  rows = '';
+  res.dups.forEach(function(es) {
+    rows += rcRow(es[0].id, 'x' + es.length, es.map(function(e) { return rcDT(e.date); }).join(' / '), money(rcGbp(es[0].amt)));
+  });
+  h += rcSection('Duplicate job ids in sheet', res.dups.length, rows, 'None \u2713');
+
+  rows = '';
+  res.ok.sort(function(a, b) { return a.pdf.date - b.pdf.date; }).forEach(function(x) {
+    rows += rcRow(x.pdf.id, '', rcDT(x.pdf.date) + ' \u00b7 ' + x.sheet.type, money(rcGbp(x.pdf.due)));
+  });
+  h += rcSection('Matched', res.ok.length, rows, 'None', 'rc-ok-list');
+
+  out.innerHTML = h;
+  if (PRIVACY_ON) document.querySelectorAll('.money').forEach(function(m) { m.classList.add('blurred'); });
+}
 
 function doRefresh() {
   var icon = document.getElementById('live-icon');
