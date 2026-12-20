@@ -1681,42 +1681,49 @@ function rcParse(pages) {
 }
 
 // sheetJobs = [{ts:'yyyy-MM-dd HH:mm', amt, type, id, info}]
+// The statement's calendar month decides which sheet entries are checked; job ids are matched regardless of date.
 function rcCompare(parsed, sheetJobs) {
   var res = { jobs: [], airport: [], cash: [], ok: [], diff: [], missing: [], extra: [], typos: [], noId: [], dups: [],
-              pdfTotal: 0, sheetTotal: 0, sheetCount: 0, min: null, max: null };
+              pdfTotal: 0, sheetTotal: 0, sheetCount: 0, min: null, max: null, month: null };
+  var cnt = {};
   parsed.rows.forEach(function(r) {
     if (r.due < 0 || /AIRPORTBUTLER/i.test(r.text)) res.airport.push(r);
     else if (r.due === 0) res.cash.push(r);
     else res.jobs.push(r);
     if (!res.min || r.date < res.min) res.min = r.date;
     if (!res.max || r.date > res.max) res.max = r.date;
+    var k = r.date.getFullYear() * 12 + r.date.getMonth();
+    cnt[k] = (cnt[k] || 0) + 1;
   });
   if (!res.min) return res;
-  var sStart = new Date(res.min.getFullYear(), res.min.getMonth(), res.min.getDate());
-  var sEnd   = new Date(res.max.getFullYear(), res.max.getMonth(), res.max.getDate() + 1);
-  var wStart = new Date(sStart.getTime() - 86400000), wEnd = new Date(sEnd.getTime() + 86400000);
-  var byId = {};
+  var best = null;
+  Object.keys(cnt).forEach(function(k) { if (best === null || cnt[k] > cnt[best]) best = k; });
+  var by = Math.floor(Number(best) / 12), bm = Number(best) % 12;
+  var mStart = new Date(by, bm, 1), mEnd = new Date(by, bm + 1, 1);
+  res.month = { year: by, month: bm };
+  var allById = {};
   (sheetJobs || []).forEach(function(j) {
     if (j.type !== 'Account' && j.type !== 'Prepaid (card)') return;
     var d = rcTs(j.ts);
-    if (isNaN(d.getTime()) || d < wStart || d >= wEnd) return;
-    var e = { id: j.id || '', amt: Number(j.amt) || 0, type: j.type, ts: j.ts, date: d, info: j.info || '', edge: (d < sStart || d >= sEnd) };
-    if (!e.edge) { res.sheetTotal += e.amt; res.sheetCount++; }
-    if (e.id) { (byId[e.id] = byId[e.id] || []).push(e); }
-    else if (!e.edge) res.noId.push(e);
+    if (isNaN(d.getTime())) return;
+    var e = { id: j.id || '', amt: Number(j.amt) || 0, type: j.type, ts: j.ts, date: d, info: j.info || '', inMonth: (d >= mStart && d < mEnd) };
+    if (e.inMonth) { res.sheetTotal += e.amt; res.sheetCount++; if (!e.id) res.noId.push(e); }
+    if (e.id) { (allById[e.id] = allById[e.id] || []).push(e); }
   });
   var pdfIds = {};
   res.jobs.forEach(function(r) { pdfIds[r.id] = true; res.pdfTotal += r.due; });
   res.jobs.forEach(function(r) {
-    var es = byId[r.id];
+    var es = allById[r.id];
     if (!es) { res.missing.push(r); return; }
     if (Math.abs(es[0].amt - r.due) > 0.005) res.diff.push({ pdf: r, sheet: es[0] });
     else res.ok.push({ pdf: r, sheet: es[0] });
   });
-  Object.keys(byId).forEach(function(id) {
-    var es = byId[id];
+  Object.keys(allById).forEach(function(id) {
+    var es = allById[id];
+    var inM = es.filter(function(e) { return e.inMonth; });
+    if (!inM.length) return;
     if (es.length > 1) res.dups.push(es);
-    if (!pdfIds[id]) es.forEach(function(e) { res.extra.push(e); });
+    if (!pdfIds[id]) inM.forEach(function(e) { res.extra.push(e); });
   });
   // likely typos: same amount and a very similar job id
   var used = {};
@@ -1839,7 +1846,7 @@ function rcRender(parsed, res) {
     '<div class="kpi"><div class="kpi-l">Amount differs</div><div class="kpi-v cy">' + res.diff.length + '</div><div class="kpi-s">same id</div></div>' +
     '<div class="kpi"><div class="kpi-l">Not in sheet</div><div class="kpi-v cr">' + res.missing.length + '</div><div class="kpi-s">in PDF only</div></div>' +
     '<div class="kpi"><div class="kpi-l">Not in PDF</div><div class="kpi-v cb">' + res.extra.length + '</div><div class="kpi-s">in sheet only</div></div></div>';
-  h += '<div class="card fade" style="margin-top:.5rem"><div class="rc-line"><span>statement:</span> ' + parsed.rows.length + ' rows, total due ' + money(rcGbp(parsed.sumDue)) + chk + '</div>' +
+  h += '<div class="card fade" style="margin-top:.5rem"><div class="rc-line"><span>period:</span> ' + (res.month ? TY_MON[res.month.month] + ' ' + res.month.year : '-') + ' <span>(only this month of your sheet is checked)</span></div><div class="rc-line"><span>statement:</span> ' + parsed.rows.length + ' rows, total due ' + money(rcGbp(parsed.sumDue)) + chk + '</div>' +
        '<div class="rc-line"><span>checked jobs (account + prepaid):</span> ' + res.jobs.length + ' \u00b7 ' + money(rcGbp(res.pdfTotal)) + '</div>' +
        '<div class="rc-line"><span>airport deductions:</span> ' + res.airport.length + ' \u00b7 ' + money(rcGbp(rcR2(airTot))) + ' <span>\u00b7 cash fixed fares not checked: ' + res.cash.length + '</span></div>' +
        '<div class="rc-line"><span>your sheet (same period):</span> ' + res.sheetCount + ' entries \u00b7 ' + money(rcGbp(res.sheetTotal)) + '</div>' +
@@ -1863,7 +1870,7 @@ function rcRender(parsed, res) {
 
   rows = '';
   res.extra.sort(sortD).forEach(function(e) {
-    rows += rcRow(e.id, e.edge ? 'period edge' : '', rcDT(e.date) + ' \u00b7 ' + e.type + (e.info ? ' \u00b7 ' + e.info : ''), money(rcGbp(e.amt)));
+    rows += rcRow(e.id, '', rcDT(e.date) + ' \u00b7 ' + e.type + (e.info ? ' \u00b7 ' + e.info : ''), money(rcGbp(e.amt)));
   });
   h += rcSection('In your sheet, not in PDF', res.extra.length, rows, 'Everything in your sheet is on the statement \u2713');
 
